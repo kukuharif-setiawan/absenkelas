@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manajemen Kelas 6 - SDN 4 Bandungsari</title>
+    <!-- Tailwind CSS untuk Desain -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS untuk Import Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- JsBarcode untuk membuat Barcode -->
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+    <!-- HTML5 QRCode untuk Scanner Kamera -->
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        @media print {
+            body * { visibility: hidden; }
+            #print-area, #print-area * { visibility: visible; }
+            #print-area { position: absolute; left: 0; top: 0; width: 100%; }
+            .card { border: 1px solid #000; padding: 10px; margin: 10px; display: inline-block; width: 45%; text-align: center; page-break-inside: avoid;}
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 font-sans">
+
+    <nav class="bg-blue-700 text-white p-4 shadow-md sticky top-0 z-50">
+        <div class="container mx-auto flex flex-wrap justify-between items-center">
+            <h1 class="text-xl font-bold">SDN 4 Bandungsari - Kelas 6</h1>
+            <div class="space-x-2 mt-2 md:mt-0 text-sm">
+                <button onclick="openTab('data-siswa')" class="hover:bg-blue-500 px-2 py-1 rounded">Data Siswa</button>
+                <button onclick="openTab('absensi')" class="hover:bg-blue-500 px-2 py-1 rounded">Absensi & Scan</button>
+                <button onclick="openTab('rekap-usia')" class="hover:bg-blue-500 px-2 py-1 rounded">Rekap Usia</button>
+                <button onclick="openTab('mutasi')" class="hover:bg-blue-500 px-2 py-1 rounded">Mutasi</button>
+                <button onclick="openTab('rekap-absen')" class="hover:bg-blue-500 px-2 py-1 rounded">Rekap Absen</button>
+                <button onclick="openTab('catatan')" class="hover:bg-blue-500 px-2 py-1 rounded">Catatan Siswa</button>
+                <button onclick="openTab('keuangan')" class="hover:bg-blue-500 px-2 py-1 rounded">Keuangan</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mx-auto p-4 mt-4 bg-white shadow rounded-lg min-h-screen">
+        
+        <!-- MENU: DATA SISWA -->
+        <div id="data-siswa" class="tab-content active">
+            <h2 class="text-2xl font-bold mb-4 border-b pb-2">Input Data Siswa</h2>
+            <div class="mb-4 bg-blue-50 p-4 rounded border">
+                <label class="block font-semibold mb-2">Import Data dari Excel (Format: No_Induk, NISN, Nama, L_P, Tempat_Tgl_Lahir, Alamat)</label>
+                <input type="file" id="excel-file" accept=".xlsx, .xls" class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:bg-blue-600 file:text-white hover:file:bg-blue-700"/>
+            </div>
+            <button onclick="cetakKartu()" class="bg-green-600 text-white px-4 py-2 rounded mb-4 shadow hover:bg-green-700">Cetak Kartu Barcode</button>
+            <div class="overflow-x-auto">
+                <table class="w-full border-collapse border border-gray-300 text-sm">
+                    <thead class="bg-gray-200">
+                        <tr>
+                            <th class="border p-2">No Induk</th>
+                            <th class="border p-2">NISN</th>
+                            <th class="border p-2">Nama</th>
+                            <th class="border p-2">L/P</th>
+                            <th class="border p-2">TTL</th>
+                            <th class="border p-2">Alamat</th>
+                            <th class="border p-2">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabel-siswa"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- MENU: ABSENSI & SCAN -->
+        <div id="absensi" class="tab-content">
+            <h2 class="text-2xl font-bold mb-4 border-b pb-2">Absensi Harian & Scan Barcode</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="border p-4 rounded bg-gray-50 flex flex-col items-center">
+                    <h3 class="font-bold mb-2">Kamera Scanner (Gunakan HP/Laptop)</h3>
+                    <div id="reader" style="width: 100%; max-width: 400px;"></div>
+                    <p class="text-sm mt-2 text-gray-500">Arahkan kartu barcode siswa ke kamera. (Pastikan memberikan izin akses kamera)</p>
+                </div>
+                <div class="border p-4 rounded">
+                    <h3 class="font-bold mb-2">Input Manual & Status Absensi Hari Ini (<span id="tanggal-hari-ini"></span>)</h3>
+                    <div class="overflow-x-auto h-96">
+                        <table class="w-full border text-sm text-left">
+                            <thead class="bg-gray-200 sticky top-0">
+                                <tr>
+                                    <th class="p-2 border">Nama Siswa</th>
+                                    <th class="p-2 border">Status (H/S/I/A)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabel-absen-harian"></tbody>
+                        </table>
+                    </div>
+                    <button onclick="simpanAbsen()" class="mt-4 bg-blue-600 text-white w-full py-2 rounded hover:bg-blue-700">Simpan Absensi Hari Ini</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- MENU: REKAP USIA -->
+        <div id="rekap-usia" class="tab-content">
+            <h2 class="text-2xl font-bold mb-4 border-b pb-2">Rekap Usia Siswa (Juli 2026 - Juni 2027)</h2>
+            <div class="overflow-x-auto">
+                <table class="w-full border text-xs text-center">
+                    <thead class="bg-blue-100">
+                        <tr>
+                            <th class="border p-2 sticky left-0 bg-blue-100">Nama Siswa</th>
+                            <th class="border p-2">Tgl Lahir</th>
+                            <th class="border p-1">Jul '26</th>
+                            <th class="border p-1">Agt '26</th>
+                            <th class="border p-1">Sep '26</th>
+                            <th class="border p-1">Okt '26</th>
+                            <th class="border p-1">Nov '26</th>
+                            <th class="border p-1">Des '26</th>
+                            <th class="border p-1">Jan '27</th>
+                            <th class="border p-1">Feb '27</th>
+                            <th class="border p-1">Mar '27</th>
+                            <th class="border p-1">Apr '27</th>
+                            <th class="border p-1">Mei '27</th>
+                            <th class="border p-1">Jun '27</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabel-usia"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- MENU: MUTASI -->
+        <div id="mutasi" class="tab-content">
+            <h2 class="text-2xl font-bold mb-4 border-b pb-2">Rekapitulasi Mutasi Siswa</h2>
+            <p class="text-sm text-gray-600 mb-2">Tahun Ajaran Juli 2026 - Juni 2027 (Klik angka untuk mengedit manual masuk/keluar)</p>
+            <div class="overflow-x-auto max-w-3xl">
+                <table class="w-full border text-sm text-center">
+                    <thead class="bg-gray-200">
+                        <tr>
+                            <th class="border p-2">Bulan</th>
+                            <th class="border p-2">Awal Bulan</th>
+                            <th class="border p-2">Siswa Masuk</th>
+                            <th class="border p-2">Siswa Keluar</th>
+                            <th class="border p-2">Akhir Bulan</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabel-mutasi"></tbody>
+                </table>
+                <button onclick="simpanMutasi()" class="mt-4 bg-green-600 text-white px-4 py-2 rounded">Simpan Data Mutasi</button>
+            </div>
+        </div>
+
+        <!-- MENU: REKAP ABSEN -->
+        <div id="rekap-absen" class="tab-content">
+            <h2 class="text-2xl font-bold mb-4 border-b pb-2">Rekap Absensi Bulanan</h2>
+            <select id="pilih-bulan" class="border p-2 rounded mb-4" onchange="renderRekapAbsen()">
+                <option value="07-2026">Juli 2026</option>
+                <option value="08-2026">Agustus 2026</option>
+                <!-- Add other months as needed -->
+            </select>
+            <div class="overflow-x-auto">
+                <table class="w-full border text-sm text-center">
+                    <thead class="bg-gray-200">
+                        <tr>
+                            <th class="border p-2 text-left">Nama Siswa</th>
+                            <th class="border p-2">Hadir (H)</th>
+                            <th class="border p-2">Sakit (S)</th>
+                            <th class="border p-2">Ijin (I)</th>
+                            <th class="border p-2">Alpha (A)</th>
+                            <th class="border p-2">Persentase Kehadiran</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabel-rekap-absen"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- MENU: CATATAN SISWA -->
+        <div id="catatan" class="tab-content">
+            <h2 class="text-2xl font-bold mb-4 border-b pb-2">Catatan Siswa</h2>
+            <div class="overflow-x-auto">
+                <table class="w-full border text-sm">
+                    <thead class="bg-gray-200">
+                        <tr>
+                            <th class="border p-2">Nama Siswa</th>
+                            <th class="border p-2">Nama Ortu</th>
+                            <th class="border p-2">Tinggi (cm)</th>
+                            <th class="border p-2">Berat (kg)</th>
+                            <th class="border p-2">Cacat Tubuh</th>
+                            <th class="border p-2">Catatan Lain</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabel-catatan"></tbody>
+                </table>
+                <button onclick="simpanCatatan()" class="mt-4 bg-blue-600 text-white px-4 py-2 rounded">Simpan Catatan</button>
+            </div>
+        </div>
+
+        <!-- MENU: KEUANGAN -->
+        <div id="keuangan" class="tab-content">
+            <h2 class="text-2xl font-bold mb-4 border-b pb-2">Catatan Keuangan Kelas</h2>
+            <div class="overflow-x-auto">
+                <table class="w-full border text-sm text-center">
+                    <thead class="bg-green-100">
+                        <tr>
+                            <th class="border p-2 text-left" rowspan="2">Nama Siswa</th>
+                            <th class="border p-2" colspan="2">MPP</th>
+                            <th class="border p-2" colspan="2">Jurnal</th>
+                            <th class="border p-2" rowspan="2">Buku TKA</th>
+                            <th class="border p-2" rowspan="2">Perpisahan</th>
+                        </tr>
+                        <tr>
+                            <th class="border p-1 text-xs">Sem 1</th>
+                            <th class="border p-1 text-xs">Sem 2</th>
+                            <th class="border p-1 text-xs">Sem 1</th>
+                            <th class="border p-1 text-xs">Sem 2</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabel-keuangan"></tbody>
+                </table>
+                <button onclick="simpanKeuangan()" class="mt-4 bg-blue-600 text-white px-4 py-2 rounded">Simpan Data Keuangan</button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Area Cetak Barcode -->
+    <div id="print-area" style="display:none; background:white;"></div>
+
+    <script>
+        // INISIALISASI DATA DARI LOCAL STORAGE
+        let db = {
+            siswa: JSON.parse(localStorage.getItem('sdn4_siswa')) || [],
+            absen: JSON.parse(localStorage.getItem('sdn4_absen')) || {},
+            catatan: JSON.parse(localStorage.getItem('sdn4_catatan')) || {},
+            keuangan: JSON.parse(localStorage.getItem('sdn4_keuangan')) || {},
+            mutasi: JSON.parse(localStorage.getItem('sdn4_mutasi')) || {}
+        };
+
+        const todayDate = new Date().toISOString().split('T')[0];
+        document.getElementById('tanggal-hari-ini').innerText = todayDate;
+        let html5QrcodeScanner;
+
+        // FUNGSI TAB
+        function openTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            
+            if(tabId === 'data-siswa') renderSiswa();
+            if(tabId === 'absensi') { renderAbsenHarian(); initScanner(); }
+            else { if(html5QrcodeScanner) html5QrcodeScanner.clear(); }
+            if(tabId === 'rekap-usia') renderUsia();
+            if(tabId === 'mutasi') renderMutasi();
+            if(tabId === 'rekap-absen') renderRekapAbsen();
+            if(tabId === 'catatan') renderCatatan();
+            if(tabId === 'keuangan') renderKeuangan();
+        }
+
+        function simpanDB() {
+            localStorage.setItem('sdn4_siswa', JSON.stringify(db.siswa));
+            localStorage.setItem('sdn4_absen', JSON.stringify(db.absen));
+            localStorage.setItem('sdn4_catatan', JSON.stringify(db.catatan));
+            localStorage.setItem('sdn4_keuangan', JSON.stringify(db.keuangan));
+            localStorage.setItem('sdn4_mutasi', JSON.stringify(db.mutasi));
+        }
+
+        // ================= 1. DATA SISWA & IMPORT =================
+        document.getElementById('excel-file').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, {type: 'array'});
+                const sheetName = workbook.SheetNames[0];
+                const worksheet = workbook.Sheets[sheetName];
+                const json = XLSX.utils.sheet_to_json(worksheet);
+                
+                db.siswa = json.map(row => ({
+                    noInduk: row.No_Induk || '',
+                    nisn: row.NISN || '',
+                    nama: row.Nama || '',
+                    lp: row.L_P || '',
+                    ttl: row.Tempat_Tgl_Lahir || '',
+                    alamat: row.Alamat || ''
+                }));
+                simpanDB();
+                renderSiswa();
+                alert('Data berhasil diimport!');
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        function renderSiswa() {
+            const tbody = document.getElementById('tabel-siswa');
+            tbody.innerHTML = '';
+            db.siswa.forEach((s, idx) => {
+                tbody.innerHTML += `
+                    <tr class="hover:bg-gray-50">
+                        <td class="border p-2">${s.noInduk}</td>
+                        <td class="border p-2">${s.nisn}</td>
+                        <td class="border p-2 font-bold">${s.nama}</td>
+                        <td class="border p-2">${s.lp}</td>
+                        <td class="border p-2">${s.ttl}</td>
+                        <td class="border p-2">${s.alamat}</td>
+                        <td class="border p-2"><button onclick="hapusSiswa(${idx})" class="text-red-500">Hapus</button></td>
+                    </tr>`;
+            });
+        }
+
+        function hapusSiswa(idx) {
+            if(confirm('Hapus siswa ini?')) { db.siswa.splice(idx, 1); simpanDB(); renderSiswa(); }
+        }
+
+        function cetakKartu() {
+            const pa = document.getElementById('print-area');
+            pa.innerHTML = '';
+            db.siswa.forEach(s => {
+                pa.innerHTML += `
+                <div class="card">
+                    <h3 style="margin:0; font-size:16px;">SDN 4 BANDUNGSARI</h3>
+                    <p style="margin:2px; font-size:12px;">Kartu Absensi Kelas 6</p>
+                    <hr>
+                    <h2 style="margin:5px 0;">${s.nama}</h2>
+                    <p style="margin:2px; font-size:12px;">NISN: ${s.nisn}</p>
+                    <svg id="barcode-${s.nisn}"></svg>
+                </div>`;
+            });
+            pa.style.display = 'block';
+            db.siswa.forEach(s => {
+                if(s.nisn) JsBarcode(`#barcode-${s.nisn}`, s.nisn, { width: 1.5, height: 40, displayValue: true });
+            });
+            window.print();
+            pa.style.display = 'none';
+        }
+
+        // ================= 2. ABSENSI & SCANNER =================
+        function initScanner() {
+            if(!html5QrcodeScanner) {
+                html5QrcodeScanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: {width: 250, height: 100} }, false);
+                html5QrcodeScanner.render(onScanSuccess, onScanFailure);
+            }
+        }
+        function onScanSuccess(decodedText, decodedResult) {
+            const selectEl = document.getElementById(`absen-${decodedText}`);
+            if(selectEl) {
+                selectEl.value = 'H'; // Set Hadir
+                selectEl.style.backgroundColor = '#dcfce7'; // green tint
+                // Speak/Alert
+                let siswa = db.siswa.find(s => s.nisn == decodedText);
+                alert(`${siswa ? siswa.nama : 'Siswa'} berhasil melakukan presensi (Hadir).`);
+            }
+        }
+        function onScanFailure(error) { /* abaikan error frame kosong */ }
+
+        function renderAbsenHarian() {
+            if(!db.absen[todayDate]) db.absen[todayDate] = {};
+            const tbody = document.getElementById('tabel-absen-harian');
+            tbody.innerHTML = '';
+            db.siswa.forEach(s => {
+                let status = db.absen[todayDate][s.nisn] || 'A'; // Default Alpha jika belum diabsen
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="border p-2 font-medium">${s.nama} <br><span class="text-xs text-gray-500">${s.nisn}</span></td>
+                        <td class="border p-2">
+                            <select id="absen-${s.nisn}" class="border p-1 w-full rounded">
+                                <option value="H" ${status=='H'?'selected':''}>Hadir (H)</option>
+                                <option value="S" ${status=='S'?'selected':''}>Sakit (S)</option>
+                                <option value="I" ${status=='I'?'selected':''}>Ijin (I)</option>
+                                <option value="A" ${status=='A'?'selected':''}>Alpha (A)</option>
+                            </select>
+                        </td>
+                    </tr>`;
+            });
+        }
+        function simpanAbsen() {
+            db.siswa.forEach(s => {
+                const val = document.getElementById(`absen-${s.nisn}`).value;
+                db.absen[todayDate][s.nisn] = val;
+            });
+            simpanDB();
+            alert('Absensi hari ini disimpan!');
+        }
+
+        // ================= 3. REKAP USIA =================
+        function hitungUsia(tglLahir, targetDate) {
+            if(!tglLahir) return "-";
+            // Asumsi format TTL: "Kota, YYYY-MM-DD" -> extract date
+            let parts = tglLahir.split(',');
+            if(parts.length < 2) return "-";
+            let birth = new Date(parts[1].trim());
+            let target = new Date(targetDate);
+            if(isNaN(birth)) return "-";
+            
+            let years = target.getFullYear() - birth.getFullYear();
+            let months = target.getMonth() - birth.getMonth();
+            if (months < 0 || (months === 0 && target.getDate() < birth.getDate())) {
+                years--;
+                months += 12;
+            }
+            return `${years}th ${months}bln`;
+        }
+
+        function renderUsia() {
+            const tbody = document.getElementById('tabel-usia');
+            tbody.innerHTML = '';
+            const months = [
+                '2026-07-01','2026-08-01','2026-09-01','2026-10-01','2026-11-01','2026-12-01',
+                '2027-01-01','2027-02-01','2027-03-01','2027-04-01','2027-05-01','2027-06-01'
+            ];
+            db.siswa.forEach(s => {
+                let row = `<tr><td class="border p-2 text-left sticky left-0 bg-white font-medium">${s.nama}</td><td class="border p-1 text-xs">${s.ttl}</td>`;
+                months.forEach(m => {
+                    row += `<td class="border p-1">${hitungUsia(s.ttl, m)}</td>`;
+                });
+                row += '</tr>';
+                tbody.innerHTML += row;
+            });
+        }
+
+        // ================= 4. MUTASI =================
+        const mutasiBulan = [
+            'Juli 2026','Agustus 2026','September 2026','Oktober 2026','November 2026','Desember 2026',
+            'Januari 2027','Februari 2027','Maret 2027','April 2027','Mei 2027','Juni 2027'
+        ];
+        function renderMutasi() {
+            const tbody = document.getElementById('tabel-mutasi');
+            tbody.innerHTML = '';
+            let prevAkhir = db.siswa.length; // Default base
+            
+            mutasiBulan.forEach((bln, i) => {
+                if(!db.mutasi[bln]) db.mutasi[bln] = { awal: (i===0 ? db.siswa.length : prevAkhir), masuk: 0, keluar: 0 };
+                let m = db.mutasi[bln];
+                // auto hitung
+                if(i > 0) m.awal = db.mutasi[mutasiBulan[i-1]].awal + db.mutasi[mutasiBulan[i-1]].masuk - db.mutasi[mutasiBulan[i-1]].keluar;
+                let akhir = m.awal + parseInt(m.masuk) - parseInt(m.keluar);
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="border p-2 text-left font-medium">${bln}</td>
+                        <td class="border p-2">${m.awal}</td>
+                        <td class="border p-2"><input type="number" id="masuk-${i}" value="${m.masuk}" class="w-16 border text-center"></td>
+                        <td class="border p-2"><input type="number" id="keluar-${i}" value="${m.keluar}" class="w-16 border text-center"></td>
+                        <td class="border p-2 font-bold">${akhir}</td>
+                    </tr>
+                `;
+            });
+        }
+        function simpanMutasi() {
+            mutasiBulan.forEach((bln, i) => {
+                db.mutasi[bln].masuk = parseInt(document.getElementById(`masuk-${i}`).value) || 0;
+                db.mutasi[bln].keluar = parseInt(document.getElementById(`keluar-${i}`).value) || 0;
+            });
+            simpanDB();
+            renderMutasi();
+            alert('Mutasi disimpan!');
+        }
+
+        // ================= 5. REKAP ABSENSI =================
+        function renderRekapAbsen() {
+            // Sederhana: hitung dari db.absen sesuai filter bulan/tahun string matching
+            const filter = document.getElementById('pilih-bulan').value; // e.g. 07-2026
+            const tbody = document.getElementById('tabel-rekap-absen');
+            tbody.innerHTML = '';
+            
+            db.siswa.forEach(s => {
+                let count = { H:0, S:0, I:0, A:0, Total:0 };
+                for (let date in db.absen) {
+                    // Check if date belongs to selected month-year (date is YYYY-MM-DD)
+                    let [y, m, d] = date.split('-');
+                    if (`${m}-${y}` === filter) {
+                        let status = db.absen[date][s.nisn];
+                        if(status) { count[status]++; count.Total++; }
+                    }
+                }
+                let persen = count.Total === 0 ? 0 : Math.round((count.H / count.Total) * 100);
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="border p-2 text-left">${s.nama}</td>
+                        <td class="border p-2">${count.H}</td>
+                        <td class="border p-2">${count.S}</td>
+                        <td class="border p-2">${count.I}</td>
+                        <td class="border p-2">${count.A}</td>
+                        <td class="border p-2 font-bold">${persen}%</td>
+                    </tr>`;
+            });
+        }
+
+        // ================= 6. CATATAN SISWA =================
+        function renderCatatan() {
+            const tbody = document.getElementById('tabel-catatan');
+            tbody.innerHTML = '';
+            db.siswa.forEach(s => {
+                let c = db.catatan[s.nisn] || { ortu:'', tb:'', bb:'', cacat:'', lain:'' };
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="border p-2">${s.nama}</td>
+                        <td class="border p-1"><input type="text" id="ortu-${s.nisn}" value="${c.ortu}" class="w-full border p-1"></td>
+                        <td class="border p-1"><input type="number" id="tb-${s.nisn}" value="${c.tb}" class="w-16 border p-1 text-center"></td>
+                        <td class="border p-1"><input type="number" id="bb-${s.nisn}" value="${c.bb}" class="w-16 border p-1 text-center"></td>
+                        <td class="border p-1"><input type="text" id="cacat-${s.nisn}" value="${c.cacat}" class="w-full border p-1"></td>
+                        <td class="border p-1"><input type="text" id="lain-${s.nisn}" value="${c.lain}" class="w-full border p-1"></td>
+                    </tr>`;
+            });
+        }
+        function simpanCatatan() {
+            db.siswa.forEach(s => {
+                db.catatan[s.nisn] = {
+                    ortu: document.getElementById(`ortu-${s.nisn}`).value,
+                    tb: document.getElementById(`tb-${s.nisn}`).value,
+                    bb: document.getElementById(`bb-${s.nisn}`).value,
+                    cacat: document.getElementById(`cacat-${s.nisn}`).value,
+                    lain: document.getElementById(`lain-${s.nisn}`).value,
+                };
+            });
+            simpanDB();
+            alert('Catatan Siswa berhasil disimpan!');
+        }
+
+        // ================= 7. KEUANGAN =================
+        function renderKeuangan() {
+            const tbody = document.getElementById('tabel-keuangan');
+            tbody.innerHTML = '';
+            db.siswa.forEach(s => {
+                let k = db.keuangan[s.nisn] || { mpp1:false, mpp2:false, j1:false, j2:false, tka:false, pisah:false };
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="border p-2 text-left">${s.nama}</td>
+                        <td class="border p-2"><input type="checkbox" id="mpp1-${s.nisn}" ${k.mpp1?'checked':''}></td>
+                        <td class="border p-2"><input type="checkbox" id="mpp2-${s.nisn}" ${k.mpp2?'checked':''}></td>
+                        <td class="border p-2"><input type="checkbox" id="j1-${s.nisn}" ${k.j1?'checked':''}></td>
+                        <td class="border p-2"><input type="checkbox" id="j2-${s.nisn}" ${k.j2?'checked':''}></td>
+                        <td class="border p-2"><input type="checkbox" id="tka-${s.nisn}" ${k.tka?'checked':''}></td>
+                        <td class="border p-2"><input type="checkbox" id="pisah-${s.nisn}" ${k.pisah?'checked':''}></td>
+                    </tr>`;
+            });
+        }
+        function simpanKeuangan() {
+            db.siswa.forEach(s => {
+                db.keuangan[s.nisn] = {
+                    mpp1: document.getElementById(`mpp1-${s.nisn}`).checked,
+                    mpp2: document.getElementById(`mpp2-${s.nisn}`).checked,
+                    j1: document.getElementById(`j1-${s.nisn}`).checked,
+                    j2: document.getElementById(`j2-${s.nisn}`).checked,
+                    tka: document.getElementById(`tka-${s.nisn}`).checked,
+                    pisah: document.getElementById(`pisah-${s.nisn}`).checked,
+                };
+            });
+            simpanDB();
+            alert('Catatan Keuangan berhasil disimpan!');
+        }
+
+        // Inisialisasi Tampilan Awal
+        openTab('data-siswa');
+    </script>
+</body>
+</html>
